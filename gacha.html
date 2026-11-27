@@ -42,7 +42,8 @@ button{font-family:inherit}
 .progress .bar{width:130px;height:9px;border-radius:9px;background:rgba(107,95,74,.16);overflow:hidden}
 .progress .bar i{display:block;height:100%;width:0;border-radius:9px;
   background:linear-gradient(90deg,var(--yellow),var(--pink));transition:width .5s cubic-bezier(.3,1.4,.5,1)}
-.hint{display:none}
+.hint{display:block;min-height:18px;text-align:center;font-size:13px;font-weight:800;
+  letter-spacing:.4px;color:var(--ink2);opacity:.92;text-shadow:0 1px 0 rgba(255,255,255,.6)}
 
 /* ============ 左右两栏 ============ */
 .stage{width:min(1040px,100%);display:grid;grid-template-columns:1fr 1fr;gap:30px;
@@ -257,7 +258,9 @@ button{font-family:inherit}
   box-shadow:0 4px 10px rgba(255,111,145,.4)}
 .prize .pic{width:auto;height:auto;max-width:100%;max-height:56vh;object-fit:contain;
   border-radius:14px;display:block;margin:0 auto;
-  box-shadow:0 8px 18px rgba(90,50,30,.25);border:3px solid #fff}
+  box-shadow:0 8px 18px rgba(90,50,30,.25);border:3px solid #fff;
+  transition:opacity .25s ease}
+.prize .pic.loading{opacity:0}
 .prize .pic.none{display:none}
 .prize .quote{margin-top:16px;font-size:16px;font-weight:800;line-height:1.7;color:var(--ink);white-space:pre-line}
 .prize .quote::before{content:"“";color:var(--pink);font-size:34px;line-height:0;vertical-align:-8px;margin-right:4px}
@@ -274,6 +277,17 @@ button{font-family:inherit}
 .again:active,.store:active{transform:translateY(1px)}
 
 .foot{font-size:12px;color:var(--ink2);font-weight:700;text-align:center;line-height:1.7;opacity:.85}
+
+.reset{display:block;margin:20px auto 0;border:0;cursor:pointer;padding:12px 26px;border-radius:999px;
+  font-size:14px;font-weight:900;letter-spacing:1px;color:#fff;
+  background:linear-gradient(135deg,var(--blue),var(--purple));
+  box-shadow:0 10px 22px rgba(79,184,232,.42);transition:transform .18s,box-shadow .18s}
+.reset:hover{transform:translateY(-2px)}
+.reset:active{transform:translateY(1px)}
+.reset.pulse{animation:resetPulse 1.4s ease-in-out infinite}
+@keyframes resetPulse{
+  0%,100%{box-shadow:0 10px 22px rgba(79,184,232,.42),0 0 0 0 rgba(79,184,232,.55)}
+  50%{box-shadow:0 10px 22px rgba(79,184,232,.42),0 0 0 14px rgba(79,184,232,0)}}
 
 @media(max-width:860px){
   .stage{grid-template-columns:1fr;gap:22px}
@@ -344,6 +358,7 @@ button{font-family:inherit}
         <div class="shelf">
           <div class="shelf-grid" id="shelfGrid"></div>
         </div>
+        <button class="reset" id="resetBtn" hidden>重新开始一轮 ↺</button>
       </div>
     </div>
   </div>
@@ -438,6 +453,7 @@ const QUIZ = [
   const capBtn=$('capBtn'), capsule=$('capsule'), capTop=$('capTop'), gshadow=$('gshadow');
   const hint=$('hint'), reveal=$('reveal'), pbar=$('pbar'), pnum=$('pnum');
   const shelfGrid=$('shelfGrid'), storeBtn=$('storeBtn'), again=$('again');
+  const resetBtn=$('resetBtn');
   const quizLayer=$('quizLayer'), qTag=$('qTag'), qPic=$('qPic'), qText=$('qText');
   const qOpts=$('qOpts'), qFill=$('qFill'), qInput=$('qInput'), qSubmit=$('qSubmit'), qMsg=$('qMsg');
 
@@ -531,18 +547,32 @@ const QUIZ = [
 
   function setState(s){
     state=s;
-    knob.className='knob '+(s==='ready'?'on':'off')+(s==='spinning'?' spin':'');
-    knob.disabled=(s!=='ready');
-    if(s==='idle'&&pool.length){
-      const first=drawn.length===0;
-      hint.textContent=first?'第一颗免费，轻点旋钮直接抽':'答对小问题，才能抽下一颗';
+    // 之前只有 'ready' 状态才点亮旋钮，而 ready 从没被设置过 —— 旋钮永远是灰色禁用样子，
+    // 玩家会以为「不能玩了」。现在只要还能抽，旋钮就是可点的。
+    const ready=(s==='idle'&&pool.length>0);
+    knob.className='knob '+(ready?'on':'off')+(s==='spinning'?' spin':'');
+    knob.disabled=!ready;
+    knob.setAttribute('aria-disabled',ready?'false':'true');
+    if(s==='idle'){
+      if(pool.length){
+        hint.textContent=drawn.length===0
+          ? '第一颗免费，轻点旋钮直接抽'
+          : '答对小问题就能继续抽，还剩 '+pool.length+' 颗';
+      }else{
+        hint.textContent='12 颗都集齐啦 ✨ 点架子上的球可以重看，点下面按钮还能再玩一轮';
+      }
     }
-    if(s==='idle'&&!pool.length) hint.textContent='全部集齐啦，点架子上的球可以重看 ✨';
+    if(resetBtn) resetBtn.hidden=!(s==='idle'&&!pool.length);
   }
 
   // 第 1 次免答；之后每次抽蛋前先答一题
   function trySpin(){
-    if(pool.length===0) return;
+    if(pool.length===0){
+      hint.textContent='12 颗都集齐啦 ✨ 点下面「重新开始一轮」，就能再玩一次';
+      resetBtn.classList.add('pulse');
+      setTimeout(()=>resetBtn.classList.remove('pulse'),1800);
+      return;
+    }
     if(state!=='idle'&&state!=='ready') return;
     if(drawn.length===0){ startSpin(); return; }
     openQuiz(drawn.length-1);   // 第 2 次抽 → 第 1 题
@@ -660,8 +690,23 @@ const QUIZ = [
     const data=ORBS[idx];
     $('prizeTag').textContent=data.tag||'小惊喜';
     const pic=$('prizePic');
-    if(data.photo){ pic.src=data.photo; pic.classList.remove('none'); }
-    else { pic.removeAttribute('src'); pic.classList.add('none'); }
+    // 先隐藏并清掉旧图，避免慢网络下新图还没下载完就露出上一张
+    pic.classList.add('loading');
+    pic.removeAttribute('src');
+    pic.classList.remove('none');
+    if(data.photo){
+      (function(src, token){
+        const pre=new Image();
+        pre.onload=pre.onerror=function(){
+          if(token!==currentIdx) return;              // 期间又抽了别的球，丢弃旧请求
+          pic.src=src; pic.classList.remove('loading');
+        };
+        pre.src=src;
+        if(pre.complete && pre.naturalWidth){
+          pic.src=src; pic.classList.remove('loading');
+        }
+      })(data.photo, idx);
+    } else { pic.classList.add('none'); pic.classList.remove('loading'); }
     const qt=$('prizeText');
     qt.textContent=data.text||'';
     qt.style.display=data.text?'':'none';
@@ -738,6 +783,22 @@ const QUIZ = [
     makeBalls();
     setState('idle');
   });
+
+  // 重新开始一轮：清空收藏 + 重置题库，可以重复玩
+  function restartGame(){
+    drawn=[]; save();
+    pool=rebuildPool();
+    quizSolved=new Set();
+    currentIdx=-1; quizIdx=-1;
+    resetCapsule();
+    updateProgress();
+    renderShelf();
+    makeBalls();
+    setState('idle');
+    syncShelfHeight();
+    hint.textContent='重新开始啦，第一颗免费，轻点旋钮直接抽';
+  }
+  resetBtn.addEventListener('click',restartGame);
 
   function resetCapsule(){
     capBtn.classList.remove('show');
